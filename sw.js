@@ -1,5 +1,5 @@
 /* 앱 셸 캐시: 같은 출처 파일은 네트워크 우선, 끊기면 캐시. Google API·사진은 건드리지 않는다(사진은 페이지가 hk-photos 캐시에 직접 넣음). */
-const V = 'hk-shell-v1';
+const V = 'hk-shell-v2';
 const SHELL = ['./', './index.html', './g.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting() });
 self.addEventListener('activate', e => {
