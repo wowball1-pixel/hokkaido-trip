@@ -119,6 +119,7 @@ dialog#evd::backdrop{background:rgba(7,26,34,.45)}
 .chk label:first-child{border-top:0}
 .chk input{width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--ok)}
 .chk input:checked+span{text-decoration:line-through;color:var(--mut)}
+.spk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);cursor:pointer;margin-left:8px}.spk input{width:18px;height:18px;accent-color:var(--ok)}.row.go{background:linear-gradient(90deg,rgba(46,125,50,.07),transparent)}
 .bar{height:8px;background:var(--ice);border-radius:4px;margin:6px 0 12px;overflow:hidden}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),light-dark(#29a3c2,#8fdcf0));border-radius:4px;transition:width .4s}
 /* alts */
@@ -279,6 +280,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <section class="view band" id="v-stays" hidden><div class="wrap"><div class="grid2b" id="b-stays"></div></div></section>
 <section class="view band" id="v-transport" hidden><div class="wrap"><div class="grid2b" id="b-transport"></div></div></section>
 <section class="view band" id="v-dining" hidden><div class="wrap"><div class="grid2b" id="b-dining"></div></div></section>
+<section class="view band" id="v-spots" hidden><div class="wrap"><div class="grid2b" id="b-spots"></div></div></section>
 <section class="view band" id="v-cards" hidden><div class="wrap"><div class="grid2b" id="b-cards"></div></div></section>
 <section class="view band" id="v-misc" hidden><div class="wrap"><div class="grid2b" id="b-misc"></div></div></section>
 
@@ -347,7 +349,7 @@ function render(D){
   const TABS=D._tabs||{overview:'총괄',flights:'항공',stays:'숙박',transport:'현지교통',dining:'식당',misc:'기타'};
   const items=Object.entries(P.items||{});
   const sum=c=>{let pd=0,lc=0,un=0,n=0,nb=0;items.filter(([k,it])=>(it.cat||'misc')===c).forEach(([k,it])=>{n++;const a=amt(it.amount);const v=a?(a.c==='KRW'?a.v:a.v*rate):0;if(it.status==='결제완료')pd+=v;else if(it.status==='현지결제')lc+=v;else{un+=v;nb++}});return{pd,lc,un,n,nb}};
-  const cnt={flights:(D.flights||[]).length,stays:stays.length,transport:(D.transport||[]).length,dining:(D.dinners||[]).length,misc:(D.misc||[]).length};
+  const cnt={flights:(D.flights||[]).length,stays:stays.length,transport:(D.transport||[]).length,dining:(D.dinners||[]).length,misc:(D.misc||[]).length,spots:(D.spots||[]).reduce((n,d)=>n+(d.items||[]).length,0)};
   const tot={pd:0,lc:0,un:0};
   $('cats').innerHTML='<thead><tr><th>분야</th><th style="text-align:right">결제완료</th><th style="text-align:right">현지결제</th><th style="text-align:right">미결제(예상)</th></tr></thead><tbody>'+Object.keys(TABS).filter(t=>t!=='overview').map(t=>{const s=sum(t);tot.pd+=s.pd;tot.lc+=s.lc;tot.un+=s.un;return `<tr><td><a href="#${t}">${esc(TABS[t])}</a> <span class="tag">${cnt[t]||0}건</span></td><td class="n">${s.pd?won(s.pd):''}</td><td class="n">${s.lc?'약 '+won(s.lc):''}</td><td class="n ${s.un?'red':''}">${s.un?'약 '+won(s.un):''}</td></tr>`}).join('')+`</tbody><tfoot><tr><td>합계</td><td class="n">${won(tot.pd)}</td><td class="n">약 ${won(tot.lc)}</td><td class="n red">약 ${won(tot.un)}</td></tr></tfoot>`;
   // preps
@@ -382,6 +384,17 @@ function render(D){
   $('b-transport').innerHTML=panel('이동 목록',`${(D.transport||[]).length}건`,(D.transport||[]).map(x=>`<div class="row"><div class="rn">${esc(x.name)}<span class="dt">${esc(x.date)}</span></div><div class="rp">${pill(x.status)}</div><div class="rm">${x.amount?esc(x.amount)+' · ':''}${esc(x.memo)}${alts(x.alts,altOpen(x.status,x.cancel_until))}</div></div>`).join(''),true)+blocks('transport');
   const spots=(D.meal_spots||[]).map(a=>panel(`아침·점심 · ${esc(a.area)}`,`${(a.items||[]).length}곳`,byNear(a.items).map(s=>`<div class="row"><div class="rn">${mapName(s)}<span class="dt">${esc(s.kind)}</span></div><div class="rp">${esc(distOf(s)||'')}</div><div class="rm">${esc([pp1(s.price),s.hours,s.yearend?'연말 '+s.yearend:'',s.meta].filter(Boolean).join(' · '))}${s.src?' · '+esc(s.src):''}${(s.gmap||s.t_rating!=null)?'<br>'+gInfo(s):''}${gLink(s)}</div>${pics(s)}</div>`).join(''),true)).join('');
   $('b-dining').innerHTML=locBar()+(D.dinners||[]).map(x=>panel(`저녁 · ${esc(x.date)} ${esc(x.dow)} · ${esc(x.city)}`,pill(x.status||'미정'),kv([['저녁',x.hint]])+((x.alts||x.cands||[]).length?`<p class="note" style="margin-top:8px">저녁 후보</p>`:'')+alts(byNear(x.alts||(x.cands||[]).map(c=>({name:c}))).map(a=>({...a,meta:[pp1(a.price),a.meta].filter(Boolean).join(' · '),price:distOf(a)||''})),altOpen(x.status,x.cancel_until)))).join('')+spots+blocks('dining');
+  // SPOT: 날짜별 후보 + 갈 곳 선택(체크는 공유 시트 checks에 'spot:<날짜id>:<번호>'로 저장)
+  const spOn=(d,i,it)=>{const id='spot:'+d.id+':'+(it.sid||i);return (id in CK)?CK[id]:!!it.pick};
+  const hm=m=>{m=Math.round(m||0);const h=Math.floor(m/60),r=m%60;return h?(h+'시간'+(r?' '+r+'분':'')):r+'분'};
+  const tmin=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
+  const winMin=d=>{const w=d.window||{};const a=tmin(w.from),b=tmin(w.to);return a!=null&&b!=null&&b>a?b-a:null};
+  const bud=it=>(+it.stay_min||0)+(+it.move_min||0);
+  if($('b-spots'))$('b-spots').innerHTML=(D.spots||[]).length?locBar()+(D.spots||[]).map(d=>{const L=(d.items||[]).map((it,i)=>({it,i,on:spOn(d,i,it)}));const n=L.filter(o=>o.on).length;
+    const rows=[...L.filter(o=>o.on),...L.filter(o=>!o.on)].map(({it,i,on})=>`<div class="row ${on?'go':''}"><div class="rn">${mapName(it)}<span class="dt">${esc(it.kind||'')}</span><label class="spk"><input type="checkbox" data-spot="${esc('spot:'+d.id+':'+(it.sid||i))}" ${on?'checked':''}>갈 곳</label></div><div class="rp">${esc(distOf(it)||'')}</div><div class="rm">${esc([it.hours,it.yearend?'연말연시 '+it.yearend:'',it.fee?'요금 '+it.fee:'',it.reserve?'예약 '+it.reserve:'',it.dur?'소요 '+it.dur:''].filter(Boolean).join(' · '))}${bud(it)?`<br><b>시간 예산 약 ${hm(bud(it))}</b> (체류 ${hm(it.stay_min)}${it.move_min?' + 이동 '+hm(it.move_min)+(it.move_from?' ('+esc(it.move_from)+'에서)':''):''})`:''}${it.kid?'<br>아이: '+esc(it.kid):''}${it.meta?'<br>'+esc(it.meta):''}${it.src?' · '+esc(it.src):''}${it.g_reviews!=null?'<br><span class="g">구글 리뷰 '+Number(it.g_reviews).toLocaleString()+'개</span>':''}</div>${pics(it)}</div>`).join('');
+    const used=L.filter(o=>o.on).reduce((t,o)=>t+bud(o.it),0),win=winMin(d);const over=win!=null&&used>win;
+    return panel(`SPOT · ${esc(d.date)} ${esc(d.dow||'')} · ${esc(d.city||'')}`,`갈 곳 ${n} / ${L.length}`+(used||win?` · <span class="${over?'red':''}">예산 ${hm(used)}${win!=null?' / 가용 '+hm(win):''}</span>`:''),(d.hint||win!=null?kv([['동선',d.hint],['가용 시간',win!=null?`${d.window.from}~${d.window.to} (${hm(win)})${d.window.note?' · '+d.window.note:''}`:''],['고른 곳 합계',n?`${hm(used)}${win!=null?(over?' · '+hm(used-win)+' 초과':' · 여유 '+hm(win-used)):''}`:'']]):'')+(rows||'<p class="note">후보 없음</p>'),true)}).join('')+blocks('spots'):'<p class="note">SPOT 데이터가 아직 없습니다.</p>';
+  if($('b-spots'))$('b-spots').onchange=e=>{const id=e.target.dataset.spot;if(!id)return;CK[id]=e.target.checked;LS.set('hk-ck',JSON.stringify(CK));sheetPush('checks',[id,e.target.checked?1:0,new Date().toISOString(),'']);render(D)};
   $('b-misc').innerHTML=panel('기타 항목',`${(D.misc||[]).length}건`,(D.misc||[]).map(x=>`<div class="row"><div class="rn">${esc(x.name)}</div><div class="rp">${pill(x.status)}</div><div class="rm">${x.amount?esc(x.amount)+' · ':''}${esc(x.memo)}</div></div>`).join(''),true)+blocks('misc');
   // cards
   const CD=D.cards||[];
