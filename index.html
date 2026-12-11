@@ -119,7 +119,7 @@ dialog#evd::backdrop{background:rgba(7,26,34,.45)}
 .chk label:first-child{border-top:0}
 .chk input{width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--ok)}
 .chk input:checked+span{text-decoration:line-through;color:var(--mut)}
-.steps{margin:6px 0 6px 1.3em;padding:0;line-height:1.6;font-size:15px}.steps li{margin:2px 0}
+.steps{margin:6px 0 6px 1.3em;padding:0;line-height:1.6;font-size:15px}.steps li{margin:2px 0}.steps.rt{list-style:none;margin-left:0}.steps.rt li b{color:var(--mut);font-weight:400;margin-right:2px}.steps.rt li.fx b{color:var(--ok)}
 .sg{display:grid;grid-template-columns:3em minmax(0,1fr);gap:3px 10px;margin-top:6px;font-size:14px;line-height:1.45}.sg .sk{color:var(--mut);font-size:13px}
 .spk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);cursor:pointer;margin-left:8px}.spk input{width:18px;height:18px;accent-color:var(--ok)}.row.go{background:linear-gradient(90deg,rgba(46,125,50,.07),transparent)}
 .bar{height:8px;background:var(--ice);border-radius:4px;margin:6px 0 12px;overflow:hidden}
@@ -393,10 +393,16 @@ function render(D){
   const tmin=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
   const winMin=d=>{const w=d.window||{};const a=tmin(w.from),b=tmin(w.to);return a!=null&&b!=null&&b>a?b-a:null};
   const bud=it=>(+it.stay_min||0)+(+it.move_min||0);
+  const WR=[['아침',0],['오전',1],['이른 오후',2],['오후',3],['해질녘',4],['저녁',5]];
+  const wrank=it=>{const w=it.s_when||'';let best=9,pos=1e9;WR.forEach(([k,v])=>{const i=w.indexOf(k);if(i>=0&&(i<pos||(i===pos&&v<best))){pos=i;best=v}});return best};
+  const clk=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const plan=(d,L)=>{const P=L.filter(o=>o.on).map(o=>o.it);if(!P.length)return'';const st=tmin((d.window||{}).from),en=tmin((d.window||{}).to);if(st==null)return'';
+    let t=st;const rows=[...P].sort((a,b)=>wrank(a)-wrank(b)).map(it=>{t+=(+it.move_min||0);const a=t;t+=(+it.stay_min||0);const late=en!=null&&t>en;return `<li class="${late?'late':''}"><b>${clk(a)}~${clk(t)}</b> ${esc((it.name||'').replace(/\s*\(.*$/,''))}${late?' <span class="red">시간 넘음</span>':''}</li>`}).join('');
+    return `<p class="note" style="margin:10px 0 0">고른 곳 추천 순서 (추천 시간대 순 · 이동 포함)</p><ol class="steps">${rows}</ol>`};
   if($('b-spots'))$('b-spots').innerHTML=(D.spots||[]).length?locBar()+(D.spots||[]).map(d=>{const L=(d.items||[]).map((it,i)=>({it,i,on:spOn(d,i,it)}));const n=L.filter(o=>o.on).length;
     const rows=[...L.filter(o=>o.on),...L.filter(o=>!o.on)].map(({it,i,on})=>`<div class="row ${on?'go':''}"><div class="rn">${mapName(it)}<span class="dt">${esc(it.kind||'')}</span><label class="spk"><input type="checkbox" data-spot="${esc('spot:'+d.id+':'+(it.sid||i))}" ${on?'checked':''}>갈 곳</label></div><div class="rp">${esc(distOf(it)||'')}</div><div class="rm sg">${[['영업',it.s_open||it.hours],['추천',it.s_when],['요금',it.s_fee||it.fee],['시간',bud(it)?`약 ${hm(bud(it))} (머무름 ${hm(it.stay_min)}${it.move_min?' + 이동 '+hm(it.move_min):''})`:it.dur],['아이',it.s_kid||it.kid],['팁',it.s_tip]].filter(x=>x[1]).map(([k,v])=>`<span class="sk">${k}</span><span>${esc(v)}</span>`).join('')}</div>${pics(it)}</div>`).join('');
     const used=L.filter(o=>o.on).reduce((t,o)=>t+bud(o.it),0),win=winMin(d);const over=win!=null&&used>win;
-    return panel(`SPOT · ${esc(d.date)} ${esc(d.dow||'')} · ${esc(d.city||'')}`,`갈 곳 ${n} / ${L.length}`+(used||win?` · <span class="${over?'red':''}">예산 ${hm(used)}${win!=null?' / 가용 '+hm(win):''}</span>`:''),(d.route?`<p class="note" style="margin:6px 0 0">동선</p><ol class="steps">${d.route.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>`:(d.hint?kv([['동선',d.hint]]):''))+kv([['가용 시간',win!=null?`${d.window.from}~${d.window.to} (${hm(win)})`:''],['고른 곳 합계',n?`${hm(used)}${win!=null?(over?' · '+hm(used-win)+' 초과':' · 여유 '+hm(win-used)):''}`:'']])+(rows||'<p class="note">후보 없음</p>'),true)}).join('')+blocks('spots'):'<p class="note">SPOT 데이터가 아직 없습니다.</p>';
+    return panel(`SPOT · ${esc(d.date)} ${esc(d.dow||'')} · ${esc(d.city||'')}`,`갈 곳 ${n} / ${L.length}`+(used||win?` · <span class="${over?'red':''}">예산 ${hm(used)}${win!=null?' / 가용 '+hm(win):''}</span>`:''),(d.route?`<p class="note" style="margin:6px 0 0">동선 <span class="sk">● 확정 · ○ 추천</span></p><ul class="steps rt">${d.route.map(r=>{const t=typeof r==='string'?r:r.t,f=typeof r==='object'&&r.fix;return `<li class="${f?'fx':''}"><b>${f?'●':'○'}</b> ${esc(t)}</li>`}).join('')}</ul>`+plan(d,L):(d.hint?kv([['동선',d.hint]]):''))+kv([['가용 시간',win!=null?`${d.window.from}~${d.window.to} (${hm(win)})`:''],['고른 곳 합계',n?`${hm(used)}${win!=null?(over?' · '+hm(used-win)+' 초과':' · 여유 '+hm(win-used)):''}`:'']])+(rows||'<p class="note">후보 없음</p>'),true)}).join('')+blocks('spots'):'<p class="note">SPOT 데이터가 아직 없습니다.</p>';
   if($('b-spots'))$('b-spots').onchange=e=>{const id=e.target.dataset.spot;if(!id)return;CK[id]=e.target.checked;LS.set('hk-ck',JSON.stringify(CK));sheetPush('checks',[id,e.target.checked?1:0,new Date().toISOString(),'']);render(D)};
   $('b-misc').innerHTML=panel('기타 항목',`${(D.misc||[]).length}건`,(D.misc||[]).map(x=>`<div class="row"><div class="rn">${esc(x.name)}</div><div class="rp">${pill(x.status)}</div><div class="rm">${x.amount?esc(x.amount)+' · ':''}${esc(x.memo)}</div></div>`).join(''),true)+blocks('misc');
   // cards
