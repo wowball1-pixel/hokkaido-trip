@@ -37,6 +37,7 @@ a{color:var(--ok)}
 .top{position:relative;background:linear-gradient(180deg,light-dark(#cfe8f1,#0b2a37) 0%,var(--ice) 70%,var(--bg) 100%);overflow:hidden}
 .top .hdr{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 60%;opacity:0;transition:opacity .4s}.top.art .hdr{opacity:1}.top.art svg.mtn{display:none}.top.art::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,22,44,.55),rgba(9,22,44,.15) 55%,var(--bg) 100%)}.top.art h1,.top.art .sub,.top.art .dd,.top.art .dd small,.top.art .syncs{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
 .fth{float:left;width:52px;height:52px;border-radius:13px;overflow:hidden;margin:2px 10px 4px 0;background:#dfe8f3}.fth img{width:100%;height:100%;object-fit:cover;display:block}
+.cimg{display:inline-block;position:relative;width:46px;height:29px;border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:8px;flex:none}.cimg img{width:100%;height:100%;object-fit:contain;display:block}.cimg.col{box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}.cimg i{position:absolute;left:4px;bottom:2px;font-size:7px;font-style:normal;font-weight:700;color:rgba(255,255,255,.92)}.cimg.blk{display:block;margin:0 0 4px}.perks{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--mut,#5b6b7c)}.perks li{margin:1px 0}.cimg.big{display:block;width:150px;height:95px;border-radius:9px;margin:6px 0 8px}.cimg.big i{font-size:12px;left:9px;bottom:7px}
 .top svg.mtn{position:absolute;inset:auto 0 0 0;width:100%;height:120px;pointer-events:none}
 .head{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:calc(18px + env(safe-area-inset-top,0px))}
 .sub{color:var(--mut);margin-top:6px;font-size:15px}
@@ -216,8 +217,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .head .sub{font-size:14px}
  .figs>div{padding:12px 14px}
  .stack thead{display:none}
- .stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 0;border-bottom:1px solid var(--rule)}
- .stack td{border:0;padding:2px 0}
+ .stack tr{display:grid;grid-template-columns:minmax(0,1fr) fit-content(55%);gap:0 10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+ .stack td{border:0;padding:2px 0;min-width:0;overflow-wrap:anywhere}
+ .stack td.wide{grid-column:1/-1}
  .stack td.n{text-align:right}
  .stack td[data-l]:not(:first-child)::before{content:attr(data-l);font-size:12px;color:var(--mut);margin-right:6px;font-weight:500}
  .stack td:empty{display:none}
@@ -362,7 +364,8 @@ function render(D){
   const LD=JSON.parse(LS.get('hk-preps')||'{}');const pr0=D.preps||[];
   const isDone=p=>(p.id in CK)?CK[p.id]:((p.id in LD)?LD[p.id]:!!p.done);
   const GR=D._prep_groups||[...new Set(pr0.map(p=>p.group||'기타'))];
-  const item=p=>`<label><input type="checkbox" data-id="${esc(p.id)}" ${isDone(p)?'checked':''}><span>${esc(p.text)}${p.done_at&&isDone(p)?` <small class="tag">${esc(p.done_at)}</small>`:''}</span></label>`;
+  const pcard=p=>{const m=/^card_[a-z](\d+)$/.exec(p.id||'');return m?cimg(cardNo(+m[1])):''};
+  const item=p=>`<label><input type="checkbox" data-id="${esc(p.id)}" ${isDone(p)?'checked':''}><span>${pcard(p)}${esc(p.text)}${p.done_at&&isDone(p)?` <small class="tag">${esc(p.done_at)}</small>`:''}</span></label>`;
   $('preps').innerHTML=GR.map(g=>{const L=pr0.filter(p=>(p.group||'기타')===g);if(!L.length)return'';const n=L.filter(isDone).length;return `<div class="pgh">${esc(g)} <span class="tag">${n} / ${L.length}</span></div>`+[...L.filter(p=>!isDone(p)),...L.filter(isDone)].map(item).join('')}).join('');
   const upd=()=>{const n=pr0.filter(isDone).length;$('chkcount').textContent=`${n} / ${pr0.length}${SP.mode==='sheet'?' · 함께 저장':' · 동기화 전'}`;$('chkbar').style.width=(pr0.length?n/pr0.length*100:0)+'%'};upd();
   $('preps').onchange=e=>{const id=e.target.dataset.id;if(!id)return;const v=e.target.checked;CK[id]=v;upd();
@@ -418,7 +421,7 @@ function render(D){
   $('b-misc').innerHTML=panel('기타 항목',`${(D.misc||[]).length}건`,(D.misc||[]).map(x=>`<div class="row"><div class="rn">${esc(x.name)}</div><div class="rp">${pill(x.status)}</div><div class="rm">${x.amount?esc(x.amount)+' · ':''}${esc(x.memo)}</div></div>`).join(''),true)+blocks('misc');
   // cards
   const CD=D.cards||[];
-  const ctab=o=>{const L=CD.filter(c=>c.owner===o);if(!L.length)return'';return panel(esc(o)+' 카드',`${L.length}장 · ★ 여행 주력 · 터치 ${L.filter(c=>c.contactless==='있음').length}장`,`<div class="scroll"><table class="stack"><thead><tr><th>카드</th><th>브랜드</th><th>구분</th><th>터치</th><th>뒷자리</th><th>메모</th></tr></thead><tbody>${[...L.filter(c=>c.key),...L.filter(c=>!c.key)].map(c=>`<tr><td>${c.key?'<b class="red">★</b> ':''}${esc(c.name)}<br><span class="tag">${esc(c.issuer)}</span></td><td>${esc(c.brand)}</td><td>${esc(c.type)}</td><td>${c.contactless==='있음'?'<b class="ok">있음</b>':esc(c.contactless||'미확인')}</td><td class="n">${esc(c.last4)}</td><td>${esc(c.memo)}</td></tr>`).join('')}</tbody></table></div>`,true)};
+  const ctab=o=>{const L=CD.filter(c=>c.owner===o);if(!L.length)return'';return panel(esc(o)+' 카드',`${L.length}장 · ★ 여행 주력 · 터치 ${L.filter(c=>c.contactless==='있음').length}장`,`<div class="scroll"><table class="stack"><thead><tr><th>카드</th><th>브랜드</th><th>구분</th><th>터치</th><th>뒷자리</th><th>메모</th></tr></thead><tbody>${[...L.filter(c=>c.key),...L.filter(c=>!c.key)].map(c=>`<tr><td>${cimg(c)}${c.key?'<b class="red">★</b> ':''}${esc(c.name)}<br><span class="tag">${esc(c.issuer)}</span></td><td>${esc(c.brand)}</td><td>${esc(c.type)}</td><td>${c.contactless==='있음'?'<b class="ok">있음</b>':esc(c.contactless||'미확인')}</td><td class="n">${esc(c.last4)}</td><td class="wide">${esc(c.memo)}${Array.isArray(c.perks)&&c.perks.length?`<ul class="perks">${c.perks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</td></tr>`).join('')}</tbody></table></div>`,true)};
   const CO=D.codes||[];
   const codesP=CO.length?panel('할인·기업 코드',`${CO.length}개`,`<div class="scroll"><table class="stack"><thead><tr><th>코드</th><th>채널</th><th>쓰는 곳</th><th>조건</th></tr></thead><tbody>${CO.map(c=>`<tr><td><b>${esc(c.code)}</b><br><span class="tag">${esc(c.kind)}</span></td><td>${esc(c.chain)}</td><td>${esc(c.use)}</td><td>${esc(c.cond)}</td></tr>`).join('')}</tbody></table></div>`,true):'';
   $('b-cards').innerHTML=codesP+ctab('본인')+ctab('동행')+blocks('cards');
@@ -475,6 +478,10 @@ const pp1=p=>!p?'':/^(성인|1인|무료|가족)/.test(p)?p:'1인 '+p;
 const gInfo=x=>{if(!x)return'';const t=x.t_rating!=null?`타베로그 ${Number(x.t_rating).toFixed(2)}${x.t_level?' '+esc(x.t_level):''}`:'타베로그 미확인';const g=x.g_reviews!=null?` · 구글 리뷰 ${Number(x.g_reviews).toLocaleString()}개`:'';return `<span class="g">${t}${g}${x.g_note?' · '+esc(x.g_note):''}</span>`;};
 const phOf=p=>typeof p==='string'?{f:p,cap:''}:(p&&typeof p==='object'?{f:String(p.f||''),cap:String(p.cap||'')}:{f:'',cap:''});
 const fth=a=>a&&a.art&&okPh(a.art)?`<span class="fth"><img data-ph="${esc(a.art)}" alt=""></span>`:'';
+const cardOf=(m,who)=>{const L=(D.cards||[]).filter(c=>c.method&&c.method===m);return L.find(c=>c.owner===who)||L[0]||null};
+const cardNo=n=>(D.cards||[]).find(c=>c.no===n)||null;
+const okCol=c=>/^#[0-9a-f]{3,8}$/i.test(c||'');
+const cimg=(c,cls)=>{if(!c)return'';const k=cls?' '+cls:'';if(c.art&&okPh(c.art))return `<span class="cimg${k}"><img data-ph="${esc(c.art)}" alt=""></span>`;if(okCol(c.color))return `<span class="cimg col${k}" style="background:${c.color}"><i${okCol(c.ink)?` style="color:${c.ink}"`:''}>${esc(c.face||'')}</i></span>`;return''};
 const okPh=f=>/^photos\/[A-Za-z0-9_\-\/]+\.(jpe?g|png|webp)$/i.test(f);
 const pics=x=>{const L=(x&&Array.isArray(x.photos)?x.photos:[]).map(phOf).filter(p=>okPh(p.f));if(!L.length)return'';const j=esc(JSON.stringify(L));return `<div class="pics">${L.map((p,i)=>`<button class="pic" data-pl="${j}" data-i="${i}" aria-label="사진 ${i+1}/${L.length}${p.cap?' — '+esc(p.cap):''}"><img data-ph="${esc(p.f)}" alt=""></button>`).join('')}</div>`};
 const gLink=x=>{if(!x)return'';let h='';if(x.t_url)h+=` <a href="${esc(x.t_url)}" target="_blank" rel="noopener">타베로그</a>`;return h;};
@@ -563,8 +570,8 @@ function renderPay(){
   if(!r){$('p-out').innerHTML='<p class="note">규칙 없음 · 네이버페이 QR 우선, 안 되면 카드(엔화 결제)</p>';return}
   const L=rankSteps(r,place,per,y,bud);const top=L[0]&&L[0].s;
   const pctTxt=x=>(x.pct*100).toFixed(1)+'%';
-  const list=`<div class="kv" style="margin-top:8px">${L.map((x,i)=>`<div class="row"><div class="rn">${i===0?'▶ ':''}${i+1}. ${esc(x.s.who)} ${esc(x.s.method)}<span class="dt">${esc(x.s.note||'')}</span></div><div class="rp">${x.full?'<b class="warn">한도 채움</b>':(x.krw?'<b class="ok">'+pctTxt(x)+'</b> · '+won(x.krw):'혜택 없음')}</div>${x.parts.length?`<div class="rm">${x.parts.map(p=>esc(p.txt)).join('<br>')}</div>`:''}</div>`).join('')}</div>`;
-  $('p-out').innerHTML=`<p class="note">${esc(place)} · ${yen(y)}${rate?' (약 '+won(y*rate)+')':''} · ${esc(payDateFor(per).slice(5).replace('-','/'))} 기준 · 남은 결제 예상 ${won(bud)}</p><p class="big">${top?esc(top.who)+' · '+esc(top.method):esc(r.best)}</p>${L[0]&&L[0].krw?`<p class="note">이번 결제 실효 혜택 약 ${won(L[0].krw)} (${pctTxt(L[0])})</p>`:''}${r.alt?`<p><b>안 되면</b> ${esc(r.alt)}</p>`:''}${list}<p class="note">${esc(r.why||'')}${r.ref?' · 근거 '+esc(r.ref):''} · 실효율이 같으면 정해 둔 순위, 그다음 본인 카드 먼저 · 구간형 이벤트는 '남은 결제 예상' 안에서 구간 달성을 전제로 계산</p><p class="note">카드 결제 때 「원화(KRW)로 결제할까요?」는 거절하고 엔화로.</p><button class="btn dark" id="p-log">이 결제 기록하기</button>`;
+  const list=`<div class="kv" style="margin-top:8px">${L.map((x,i)=>`<div class="row"><div class="rn">${cimg(cardOf(x.s.method,x.s.who),'blk')}${i===0?'▶ ':''}${i+1}. ${esc(x.s.who)} ${esc(x.s.method)}<span class="dt">${esc(x.s.note||'')}</span></div><div class="rp">${x.full?'<b class="warn">한도 채움</b>':(x.krw?'<b class="ok">'+pctTxt(x)+'</b> · '+won(x.krw):'혜택 없음')}</div>${x.parts.length?`<div class="rm">${x.parts.map(p=>esc(p.txt)).join('<br>')}</div>`:''}</div>`).join('')}</div>`;
+  $('p-out').innerHTML=`<p class="note">${esc(place)} · ${yen(y)}${rate?' (약 '+won(y*rate)+')':''} · ${esc(payDateFor(per).slice(5).replace('-','/'))} 기준 · 남은 결제 예상 ${won(bud)}</p>${top?cimg(cardOf(top.method,top.who),'big'):''}<p class="big">${top?esc(top.who)+' · '+esc(top.method):esc(r.best)}</p>${L[0]&&L[0].krw?`<p class="note">이번 결제 실효 혜택 약 ${won(L[0].krw)} (${pctTxt(L[0])})</p>`:''}${r.alt?`<p><b>안 되면</b> ${esc(r.alt)}</p>`:''}${list}<p class="note">${esc(r.why||'')}${r.ref?' · 근거 '+esc(r.ref):''} · 실효율이 같으면 정해 둔 순위, 그다음 본인 카드 먼저 · 구간형 이벤트는 '남은 결제 예상' 안에서 구간 달성을 전제로 계산</p><p class="note">카드 결제 때 「원화(KRW)로 결제할까요?」는 거절하고 엔화로.</p><button class="btn dark" id="p-log">이 결제 기록하기</button>`;
   const b=$('p-log');if(b)b.onclick=()=>{$('s-place').value=place;$('s-yen').value=y||'';if(top){$('s-who').value=top.who;if((DU.methods||[]).includes(top.method))$('s-method').value=top.method}location.hash='#spend'};
 }
 /* 쇼핑 탭: 품목별 판매처·가격·면세 환급 추정·결제 추천(지출 기록 반영) */
