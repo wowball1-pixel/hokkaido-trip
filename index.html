@@ -269,7 +269,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       <p class="note" id="s-msg" style="margin-top:8px"></p></div>
     <div class="panel" style="margin-top:20px"><div class="ph"><h2>기록</h2></div><div id="s-sum"></div><div class="scroll" id="s-list"></div></div>
   </div>
-  <div class="panel"><div class="ph"><h2>실적 진행률</h2><span class="tag">원화 환산</span></div><div id="s-track"></div></div>
+  <div class="panel"><div class="ph"><h2>실적 진행률</h2><span class="tag">원화 환산 · 마스터 캐시백은 엔</span></div><div id="s-track"></div></div>
 </div></section>
 <section class="view band" id="v-shop" hidden><div class="wrap"><div class="grid2b" id="shop-body"></div></div></section>
 <section class="view" id="v-overview">
@@ -603,9 +603,10 @@ function trackers(){
   return (DU.trackers||[]).map(t=>{
     const lim=t.until==='12/31'?CFGV('dec_end','2026-12-31'):'2099-12-31';
     const who=t.per_person?people:[t.person||people[0]];
-    return who.map(p=>{const s=(t.base||0)+SP.list.filter(e=>e.who===p&&t.methods.includes(e.method)&&e.date<=lim).reduce((a,e)=>a+(+e.yen||0)*rate,0);
+    const yu=t.unit==='yen';const fmt=v=>yu?yen(v):won(v);const frm=t.frm||'0000-00-00';
+    return who.map(p=>{const s=(t.base||0)+SP.list.filter(e=>e.who===p&&t.methods.includes(e.method)&&e.date>=frm&&e.date<=lim).reduce((a,e)=>a+(+e.yen||0)*(yu?1:rate),0);
       const top=t.tiers[t.tiers.length-1][0];const next=t.tiers.find(x=>s<x[0]);const got=[...t.tiers].reverse().find(x=>s>=x[0]);
-      return `<div class="row"><div class="rn">${esc(t.name)}${t.per_person?` · ${esc(p)}`:''}<span class="dt">~${esc(t.until)}</span></div><div class="rp">${won(s)}</div><div class="rm"><div class="bar"><i style="width:${Math.min(100,s/top*100)}%"></i></div>${got?'달성: '+esc(got[1])+' · ':''}${next?`다음 ${esc(next[1])}까지 <b class="warn">${won(next[0]-s)}</b>`:'<b class="ok">최고 구간 달성</b>'}${t.note?' · '+esc(t.note):''}</div></div>`}).join('')}).join('');
+      return `<div class="row"><div class="rn">${cimg(cardOf(t.methods[0],p),'blk')}${esc(t.name)}${t.per_person?` · ${esc(p)}`:''}<span class="dt">~${esc(t.until)}</span></div><div class="rp">${fmt(s)}</div><div class="rm"><div class="bar"><i style="width:${Math.min(100,s/top*100)}%"></i></div>${got?'달성: '+esc(got[1])+' · ':''}${next?`다음 ${esc(next[1])}까지 <b class="warn">${fmt(next[0]-s)}</b>`:'<b class="ok">최고 구간 달성</b>'}${t.note?' · '+esc(t.note):''}</div></div>`}).join('')}).join('');
 }
 function renderSpend(){try{renderPay()}catch(e){}
   const rate=+((D.payments||{}).rate_jpy_krw)||0;const L=[...SP.list].sort((a,b)=>(b.date+b.ts).localeCompare(a.date+a.ts));
