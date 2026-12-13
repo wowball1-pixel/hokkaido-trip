@@ -79,7 +79,8 @@ a.tag{color:var(--ok);font-weight:600;text-decoration:none}
 .pill.warn{background:var(--redbg);color:var(--red)}
 .notes{margin:10px 0 0;padding-left:18px;font-size:14px}
 .notes li{margin:4px 0}
-.dl .row{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.dl .row{grid-template-columns:auto minmax(0,1fr) fit-content(42%);align-items:center}.dl .rp{white-space:normal}.dl .rp small{display:block;font-size:12px;font-weight:500;color:var(--mut)}
+@media (max-width:560px){.dl .row{grid-template-columns:auto minmax(0,1fr)}.dl .rp{grid-column:2;text-align:left;margin-top:2px}.dl .rp small{display:inline;margin-left:6px}}
 .left{font-weight:800;white-space:nowrap;min-width:4.2em;font-size:15px}
 .past{opacity:.5}
 .red{color:var(--red)}
@@ -351,7 +352,8 @@ function render(D){
   $('nowtag').textContent=now.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 기준';
   const dls=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d).sort((a,b)=>a.d-b.d);
   const opens=Object.values(P.items||{}).filter(it=>it.cancel==='미예약'&&it.cat!=='dining');
-  $('deadlines').innerHTML=dls.map(x=>{const past=x.d<now;return `<div class="row ${past?'past':''}"><div class="left ${past?'':'red'}">${left(x.d,now)}</div><div class="rn">${esc(x.it.label)} 무료취소<span class="dt">${esc(x.it.cancel_until)}</span></div><div class="rp">${esc(x.it.amount)}</div></div>`}).join('')+opens.map(it=>`<div class="row"><div class="left red">결정</div><div class="rn">${esc(it.label)} 예약</div><div class="rp">${esc(it.amount)}</div></div>`).join('')||'<p class="note">마감 항목 없음</p>';
+  const amtH=s=>{s=String(s||'');const i=s.indexOf(' (');return i>0?esc(s.slice(0,i))+`<small>${esc(s.slice(i+1))}</small>`:esc(s)};
+  $('deadlines').innerHTML=dls.map(x=>{const past=x.d<now;return `<div class="row ${past?'past':''}"><div class="left ${past?'':'red'}">${left(x.d,now)}</div><div class="rn">${esc(x.it.label)} 무료취소<span class="dt">${esc(x.it.cancel_until)}</span></div><div class="rp">${amtH(x.it.amount)}</div></div>`}).join('')+opens.map(it=>`<div class="row"><div class="left red">결정</div><div class="rn">${esc(it.label)} 예약</div><div class="rp">${amtH(it.amount)}</div></div>`).join('')||'<p class="note">마감 항목 없음</p>';
   // category summary
   $('ratetag').textContent=rate?`¥1 = ${rate}원`:'';
   const TABS=D._tabs||{overview:'총괄',flights:'항공',stays:'숙박',transport:'현지교통',dining:'식당',misc:'기타'};
