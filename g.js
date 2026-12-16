@@ -79,6 +79,22 @@
     try { return await (await api(`${DRV}/${id}?alt=media${FL}`, { cache: 'no-store' })).json() }
     catch (e) { if (e.status === 404) { set('hk-id-f-' + name, null); id = await fileId(name); return await (await api(`${DRV}/${id}?alt=media${FL}`, { cache: 'no-store' })).json() } throw e }
   }
+  /* 변경 파일(patch_*.json): 듀엣 등 trip-data.json을 직접 못 고치는 쪽이 00_현행에 새로 만드는 파일. 이름순으로 돌려준다 */
+  async function readPatches() {
+    const ids = await folderIds();
+    const F = (await list(`name contains 'patch_' and '${ids.cur}' in parents and trashed=false`, 'files(id,name,mimeType,modifiedTime)'))
+      .filter(f => /^patch_.*\.json$/i.test(f.name) || (/^patch_/i.test(f.name) && f.mimeType === 'application/vnd.google-apps.document'))
+      .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const out = [];
+    for (const f of F) {
+      try {
+        const url = f.mimeType === 'application/vnd.google-apps.document' ? `${DRV}/${f.id}/export?mimeType=text/plain` : `${DRV}/${f.id}?alt=media${FL}`;
+        const txt = (await (await api(url, { cache: 'no-store' })).text()).replace(/^\uFEFF/, '');
+        out.push({ name: f.name, data: JSON.parse(txt) });
+      } catch (e) { out.push({ name: f.name, error: (e && e.message) || String(e) }) }
+    }
+    return out;
+  }
   function resetIds() { Object.keys(localStorage).filter(k => k.startsWith('hk-id-')).forEach(k => set(k, null)); set('hk-photomap', null) }
 
   /* ---------- 사진: 경로 → Drive 파일 ---------- */
@@ -137,5 +153,5 @@
   async function read(tab) { const id = await ensure(); const v = await (await api(`${SHT}/${id}/values/${q(tab + '!A:J')}`)).json(); return (v.values || []).slice(1) }
   async function append(tab, row) { const id = await ensure(); await api(`${SHT}/${id}/values/${q(tab + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: [row] }) }) }
 
-  window.G = { onReady, token, signedIn, signOut, readJson, resetIds, photoMap, retryPics, sheet: { ensure, read, append, TABS } };
+  window.G = { onReady, token, signedIn, signOut, readJson, readPatches, resetIds, photoMap, retryPics, sheet: { ensure, read, append, TABS } };
 })();

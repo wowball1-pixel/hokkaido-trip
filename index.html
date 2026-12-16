@@ -719,6 +719,42 @@ function safeApply(x,src){
   dqShow(r,src);return !r.bad.length;
 }
 
+/* 변경 파일 적용: patch_*.json의 ops를 이름순으로 원본 위에 얹는다(원본 파일은 그대로). 형식은 Drive 00_현행/README_DB수정규칙_듀엣용.md
+   path: ["transport",{"id":"t0104b"},"status"] — 문자열은 키, 숫자는 목록 번호, 객체는 목록에서 그 값이 모두 같은 항목
+   op: set(값 넣기) · merge(객체에 키 덮어쓰기) · add(목록에 추가, value.id나 value.key가 같은 항목이 있으면 교체) · remove(키나 항목 삭제) */
+function patchApply(base,patches){
+  const x=JSON.parse(JSON.stringify(base)),warn=[],used=[];
+  const isO=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const step=(cur,seg)=>{
+    if(Array.isArray(cur)){if(typeof seg==='number')return{i:seg,ok:seg>=0&&seg<cur.length};
+      if(isO(seg)){const i=cur.findIndex(e=>isO(e)&&Object.keys(seg).every(k=>e[k]===seg[k]));return{i,ok:i>=0}}return{ok:false}}
+    if(isO(cur)&&typeof seg==='string')return{i:seg,ok:true};return{ok:false};
+  };
+  const desc=p=>p.map(s=>typeof s==='string'?s:JSON.stringify(s)).join(' › ');
+  (patches||[]).forEach(pf=>{
+    if(pf.error){warn.push(pf.name+' — 읽기 실패: '+pf.error);return}
+    const ops=pf.data&&pf.data.ops;if(!Array.isArray(ops)){warn.push(pf.name+' — ops 목록이 없음');return}
+    let n=0;
+    ops.forEach((o,j)=>{
+      const tag=pf.name+' #'+(j+1);
+      try{
+        if(!o||!Array.isArray(o.path)||!o.path.length)throw'path가 비어 있음';
+        let cur=x;for(let k=0;k<o.path.length-1;k++){const r=step(cur,o.path[k]);if(!r.ok||cur[r.i]===undefined)throw'경로 없음: '+desc(o.path.slice(0,k+1));cur=cur[r.i]}
+        const last=o.path[o.path.length-1],r=step(cur,last);
+        if(o.op==='set'){if(!r.ok)throw'경로 없음: '+desc(o.path);cur[r.i]=o.value}
+        else if(o.op==='merge'){if(!r.ok||!isO(cur[r.i])||!isO(o.value))throw'merge 대상이 객체가 아님: '+desc(o.path);Object.assign(cur[r.i],o.value)}
+        else if(o.op==='add'){if(!r.ok||!Array.isArray(cur[r.i]))throw'add 대상이 목록이 아님: '+desc(o.path);const A=cur[r.i],v=o.value,idk=isO(v)?(v.id!==undefined?'id':v.key!==undefined?'key':null):null;
+          const at=idk?A.findIndex(e=>isO(e)&&e[idk]===v[idk]):-1;if(at>=0)A[at]=v;else A.push(v)}
+        else if(o.op==='remove'){if(!r.ok||(!Array.isArray(cur)&&!(r.i in cur)))throw'지울 항목 없음: '+desc(o.path);if(Array.isArray(cur))cur.splice(r.i,1);else delete cur[r.i]}
+        else throw'모르는 op: '+o.op;
+        n++;
+      }catch(e){warn.push(tag+' — '+e+' (건너뜀)')}
+    });
+    if(n)used.push(pf.name);
+  });
+  if(used.length){x.meta=x.meta||{};const last=patches.filter(p=>used.includes(p.name)).pop().data;x.meta.patched=used;if(last.created_at)x.meta.updated_at=last.created_at;if(last.by)x.meta.updated_by=last.by}
+  return{x,warn,used};
+}
 /* 구글 드라이브 동기화: Drive의 trip-data.json·events.json과 구글 시트를 읽어 검사 후 적용 */
 const syncLabel=()=>{const b=$('sync');if(b)b.textContent=(window.G&&G.signedIn())?'⟳ 동기화':'구글 로그인'};
 async function driveSync(interactive){
@@ -727,13 +763,15 @@ async function driveSync(interactive){
     if(!window.G)throw{code:'not_ready',message:'로그인 모듈을 불러오지 못했습니다'};
     await G.token(!!interactive);syncLabel();
     st.textContent='데이터 읽는 중…';
-    const x=await G.readJson(APP_CFG.tripFile);
-    const okApply=safeApply(x,'구글 드라이브');if(okApply){ORIG=x;LS.set('hk-cache-trip',JSON.stringify(x))}
+    const base=await G.readJson(APP_CFG.tripFile);let x=base,pw=[],pu=[];
+    try{const P=await G.readPatches();if(P.length){const r=patchApply(base,P);x=r.x;pw=r.warn;pu=r.used}}catch(e){pw=['변경 파일 목록 읽기 실패: '+((e&&e.message)||e)]}
+    const okApply=safeApply(x,'구글 드라이브'+(pu.length?' + 변경 파일 '+pu.length+'개':''));
+    if(pw.length){const el=$('dq');el.insertAdjacentHTML('beforeend',`<details class="dqb wrn" open><summary>변경 파일 확인 필요 ${pw.length}건</summary><ul>${pw.slice(0,30).map(t=>'<li>'+esc(t)+'</li>').join('')}</ul></details>`);el.hidden=false}if(okApply){ORIG=x;LS.set('hk-cache-trip',JSON.stringify(x))}
     try{const ev=await G.readJson(APP_CFG.eventsFile);EVS=ev||{};LS.set('hk-cache-ev',JSON.stringify(EVS));linkAll()}catch(e){}
     try{await sheetPull()}catch(e){$('s-msg')&&($('s-msg').textContent='구글 시트 오류: '+(e.message||e.code||e))}
     G.photoMap(true).then(()=>G.retryPics()).catch(()=>{});
     const m=x.meta||{};LS.set('hk-synced',new Date().toISOString());
-    st.textContent=(okApply?'동기화 ':'동기화 실패 ')+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(m.updated_at?' · 수정 '+String(m.updated_at).slice(5,16).replace('T',' ')+(m.updated_by?' '+m.updated_by:''):'');
+    st.textContent=(okApply?'동기화 ':'동기화 실패 ')+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(m.updated_at?' · 수정 '+String(m.updated_at).slice(5,16).replace('T',' ')+(m.updated_by?' '+m.updated_by:''):'')+(pu.length?' · 변경 파일 '+pu.length+'개 반영':'');
   }catch(e){syncLabel();const c=e&&e.code;st.textContent=c==='auth_needed'?'구글 로그인 버튼을 눌러 주세요':c==='no_client'?'설정(config.js)에 클라이언트 ID가 없습니다':('동기화 오류: '+((e&&e.message)||c||e)).slice(0,160);if(c==='not_found')G.resetIds()}
   finally{b.disabled=false}
 }
