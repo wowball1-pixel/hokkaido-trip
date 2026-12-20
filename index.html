@@ -225,6 +225,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .stack td[data-l]:not(:first-child)::before{content:attr(data-l);font-size:12px;color:var(--mut);margin-right:6px;font-weight:500}
  .stack td:empty{display:none}
  .stack tfoot td{padding-top:6px}
+ #cats.stack td.n:nth-child(n+3){grid-column:1/-1}
 }
 @media(max-width:380px){.figs{grid-template-columns:minmax(0,1fr)}.fig-n{font-size:22px}}
 #dq{max-width:1100px;margin:10px auto 0;padding:0 16px}
