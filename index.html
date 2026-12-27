@@ -333,7 +333,7 @@ function render(D){
   // figures
   let paid=0,local=0,open=0,openList=[];
   (P.order||Object.keys(P.items||{})).forEach(k=>{const it=(P.items||{})[k];if(!it)return;const a=amt(it.amount);if(it.status==='결제완료'&&a)paid+=a.c==='KRW'?a.v:a.v*rate;else if(it.status==='현지결제'&&a)local+=a.c==='JPY'?a.v:a.v/rate;if(it.cancel==='미예약'&&!/^dinner/.test(k)){open++;openList.push(it.label)}});
-  const nexts=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d&&x.d>now).sort((a,b)=>a.d-b.d);
+  const nexts=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d&&x.d>now&&!/수수료/.test(x.it.cancel||'')).sort((a,b)=>a.d-b.d);
   const nx=nexts[0];
   $('figs').innerHTML=[
     [won(paid),'카드 결제 완료'],
@@ -352,10 +352,14 @@ function render(D){
     return `<div class="stop ${cls}"><div class="d">${d.getMonth()+1}/${d.getDate()} ${dow[d.getDay()]}</div><div class="dot"></div><div class="city">${esc(c?c.st.city:last?(f?f.fromName+' → '+f.toName:''):'')}</div><div class="sname">${c?(c.cont?'연박':esc(c.st.name.replace(/\s*\(.*\)$/,''))):last&&f?esc(f.airline+' '+f.no+' '+f.dep):''}${i===0&&f?'<br>'+esc(f.no+' '+f.arr+' 도착'):''}</div>${c?`<span class="stamp">${ok?'예약완료':'미예약'}</span>`:last?'<span class="stamp">귀국</span>':''}</div>`}).join('');
   // deadlines
   $('nowtag').textContent=now.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 기준';
-  const dls=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d).sort((a,b)=>a.d-b.d);
-  const opens=Object.values(P.items||{}).filter(it=>it.cancel==='미예약'&&it.cat!=='dining');
+  const dls=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d&&x.d>now).sort((a,b)=>a.d-b.d);
+  /* 남은 결정: 미예약 항목 + 저녁(대기·필요·미정) + 기타(문의 중·대기). 날짜가 지난 것은 숨긴다 */
+  const live=t=>{const d=dl(String(t||'').replace('.','/'));return !d||d>now};
+  const opens=[...Object.values(P.items||{}).filter(it=>it.cancel==='미예약'&&it.cat!=='dining').map(it=>({t:it.label+' 예약',a:it.amount})),
+    ...(D.dinners||[]).filter(x=>/대기|필요|미정/.test(x.status||'')&&live(x.date)).map(x=>({t:x.date.split('.').map(Number).join('/')+' 저녁',s:x.status,h:'dining'})),
+    ...(D.misc||[]).filter(x=>/문의 중|대기/.test(x.status||'')&&live((String(x.name).match(/\d+\/\d+/)||[])[0])).map(x=>({t:x.name,s:x.status,h:'misc'}))];
   const amtH=s=>{s=String(s||'');const i=s.indexOf(' (');return i>0?esc(s.slice(0,i))+`<small>${esc(s.slice(i+1))}</small>`:esc(s)};
-  $('deadlines').innerHTML=dls.map(x=>{const past=x.d<now;return `<div class="row ${past?'past':''}"><div class="left ${past?'':'red'}">${left(x.d,now)}</div><div class="rn">${esc(x.it.label)} 무료취소<span class="dt">${esc(x.it.cancel_until)}</span></div><div class="rp">${amtH(x.it.amount)}</div></div>`}).join('')+opens.map(it=>`<div class="row"><div class="left red">결정</div><div class="rn">${esc(it.label)} 예약</div><div class="rp">${amtH(it.amount)}</div></div>`).join('')||'<p class="note">마감 항목 없음</p>';
+  $('deadlines').innerHTML=dls.map(x=>`<div class="row"><div class="left red">${left(x.d,now)}</div><div class="rn">${esc(x.it.label.replace(/\s*\([^()]*\)$/,''))} ${/수수료/.test(x.it.cancel||'')?'변경·취소(수수료)':'무료취소'}<span class="dt">${esc(x.it.cancel_until)}까지</span></div><div class="rp">${amtH(x.it.amount)}</div></div>`).join('')+opens.map(o=>`<div class="row"><div class="left red">결정</div><div class="rn">${o.h?`<a href="#${o.h}">${esc(o.t)}</a>`:esc(o.t)}${o.s?`<span class="dt">${esc(o.s)}</span>`:''}</div><div class="rp">${amtH(o.a)}</div></div>`).join('')||'<p class="note">남은 마감·결정 없음</p>';
   // category summary
   $('ratetag').textContent=rate?`¥1 = ${rate}원`:'';
   const TABS=D._tabs||{overview:'총괄',flights:'항공',stays:'숙박',transport:'현지교통',dining:'식당',misc:'기타'};
