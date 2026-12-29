@@ -536,7 +536,23 @@ function inTrip(){const ds=tripDays();const t=ymd(new Date());return ds.some(x=>
 function pickRule(place,yen,per){const r0=pickRule0(place,yen,per);if(r0)return r0;const a=autoSteps(null,place,per);return a.length?{place,period:per,steps:[],why:'정해 둔 규칙이 없어 이벤트 기준으로 자동 추천',best:'',alt:''}:undefined}
 function pickRule0(place,yen,per){const R=((D.during||{}).pay_rules||[]).filter(r=>r.place===place&&(r.period===per||r.period==='all')&&(r.min==null||yen>=r.min)&&(r.max==null||yen<=r.max));const sc=r=>(r.period!=='all'?2:0)+((r.min!=null||r.max!=null)?1:0);R.sort((a,b)=>sc(b)-sc(a));return R[0]}
 function untilYmd(u,per){if(/^\d{4}-\d{2}-\d{2}$/.test(String(u||'')))return u;const m=String(u||'').match(/(\d+)\/(\d+)/);if(!m)return per==='1'?'2027-01-31':'2026-12-31';const mo=+m[1];return `${mo>=7?2026:2027}-${String(mo).padStart(2,'0')}-${String(+m[2]).padStart(2,'0')}`}
-function usedOf(step,place,per){const rate=+((D.payments||{}).rate_jpy_krw)||0;const lim=untilYmd(step.until,per);const L=SP.list.filter(e=>e.who===step.who&&e.method===step.method&&(step.scope!=='place'||e.place===place)&&e.date<=lim);return{krw:(step.base||0)+L.reduce((a,e)=>a+(+e.yen||0)*rate,0),n:L.length}}
+/* 결제 내역(payments.items)을 실적 계산에 쓰는 기록으로 바꾼다.
+   paid:{date,who,method,place,yen,krw}가 있으면 그대로, paid:false면 세지 않는다.
+   없으면 id 끝의 MMDD와 메모의 카드 끝번호(·1853)·'네이버페이'로 알아낸다(여행 시작일 이후만). */
+function paidRecs(){const its=((D.payments||{}).items)||{};const DU=D.during||{};const start=(D.trip||{}).start_date||'2026-12-29';const out=[];
+  for(const [k,it] of Object.entries(its)){if(it.status!=='결제완료'||it.paid===false)continue;const p=it.paid||{};
+    const dm=k.match(/_(\d{2})(\d{2})[a-z]?$/);const date=p.date||(dm?(+dm[1]>=7?'2026':'2027')+'-'+dm[1]+'-'+dm[2]:'');if(!date||(!it.paid&&(date<start||date>ymd(new Date()))))continue;
+    const memo=String(it.memo||''),am=String(it.amount||'');let who=p.who,method=p.method;
+    if(!method){const c=(D.cards||[]).find(c=>c.method&&/^\d{4}$/.test(c.last4||'')&&memo.includes('·'+c.last4));if(c){method=c.method;who=who||c.owner}else if(/네이버페이/.test(memo)&&!/머니카드/.test(memo)){method='네이버페이 QR';who=who||(/동행/.test(memo)?'동행':'본인')}}
+    if(!method)continue;
+    const ym=am.match(/¥\s*([\d,]+)/)||am.match(/([\d,]+)\s*엔/),km=am.match(/([\d,]+)\s*원/);const num=m=>m?+m[1].replace(/,/g,''):0;const yv=p.yen!=null?+p.yen:num(ym);if(!yv)continue;
+    const lb=String(it.label||'');const place=p.place!=null?p.place:((DU.places||[]).find(x=>lb.includes(x))||(it.cat==='stays'?'숙소·렌터카 카운터':it.cat==='dining'?(/마트|세븐|로손|편의점/.test(lb)?'편의점':'식당'):''));
+    out.push({id:'pay:'+k,date,who:who||'본인',method,place,yen:yv,krw:p.krw!=null?+p.krw:num(km)})}
+  return out}
+/* 실적 계산용 전체 기록: 직접 적은 지출 + 결제 내역. 날짜·사람·수단·금액이 같으면 한 건으로 센다 */
+function allRecs(){const A=paidRecs(),used=new Set();const S=SP.list.filter(e=>{const i=A.findIndex((a,i)=>!used.has(i)&&a.date===e.date&&a.who===e.who&&a.method===e.method&&a.yen===(+e.yen||0));if(i<0)return true;used.add(i);if(!A[i].place)A[i].place=e.place;return false});return [...S,...A]}
+const krwOf=(e,rate)=>+e.krw||(+e.yen||0)*rate;
+function usedOf(step,place,per){const rate=+((D.payments||{}).rate_jpy_krw)||0;const lim=untilYmd(step.until,per);const L=allRecs().filter(e=>e.who===step.who&&e.method===step.method&&(step.scope!=='place'||e.place===place)&&e.date<=lim);return{krw:(step.base||0)+L.reduce((a,e)=>a+krwOf(e,rate),0),n:L.length}}
 function isFull(s,u){return (s.cap_krw!=null&&u.krw>=s.cap_krw)||(s.cap_count!=null&&u.n>=s.cap_count)}
 function orderSteps(st){return [...(st||[])].sort((a,b)=>(a.rank||1)-(b.rank||1)||((a.who==='본인'?0:1)-(b.who==='본인'?0:1)))}
 function pickStep(r,place,per){const st=orderSteps(r.steps);for(let i=0;i<st.length;i++){const u=usedOf(st[i],place,per);if(!isFull(st[i],u))return{step:st[i],i,steps:st}}return st.length?{step:st[st.length-1],i:st.length-1,steps:st,allFull:true}:null}
@@ -572,12 +588,12 @@ const perOfStr=v=>v<CFGV('period_boundary','2027-01-01')?'12':'1';
 function payDateFor(per){const el=$('p-date');const v=el&&el.value;if(v&&perOfStr(v)===per)return v;const t=ymd(new Date());if(inTrip()&&perOfStr(t)===per)return t;return PDATE[per]}
 function inWin(p,dt){return dt>=pFrm(p)&&dt<=pUntil(p)}
 function progsFor(step,place,per){const dt=payDateFor(per);return ((D.during||{}).programs||[]).filter(p=>p.methods.includes(step.method)&&(p.who==='each'||p.who===step.who)&&inWin(p,dt)&&(!p.places||p.places.includes(place)))}
-function progRecs(p,who,place){return SP.list.filter(e=>e.who===who&&p.methods.includes(e.method)&&e.date>=pFrm(p)&&e.date<=pUntil(p)&&(p.scope!=='person_place'||e.place===place))}
+function progRecs(p,who,place){return allRecs().filter(e=>e.who===who&&p.methods.includes(e.method)&&e.date>=pFrm(p)&&e.date<=pUntil(p)&&(p.scope!=='person_place'||e.place===place))}
 function progB(p,s,rate){if(p.kind==='rate'){return s>=(p.min_total||0)?Math.min(p.cap_benefit||1e12,p.rate*s):0}const k=p.unit==='yen'?rate:1;let b=0;for(const [t,v] of p.tiers)if(s>=t*k)b=v*k;return b}
 function progJumps(p,rate){if(p.kind==='rate')return p.min_total?[p.min_total]:[];const k=p.unit==='yen'?rate:1;return p.tiers.map(t=>t[0]*k)}
 function progValue(p,step,place,yen,rate,budget){const y=yen*rate;
- if(p.kind==='coupon'){const used=SP.list.filter(e=>e.who===step.who&&p.methods.includes(e.method)&&p.places.includes(e.place)&&(+e.yen||0)>=(p.min_yen||0)&&e.date>=pFrm(p)&&e.date<=pUntil(p)).length;if(used>=(p.count||1))return{krw:0,txt:`${p.name}: 이미 사용`};if(yen<(p.min_yen||0))return{krw:0,txt:`${p.name}: ¥${(p.min_yen).toLocaleString()} 이상부터`};let v=0;if(p.yen!=null)v=p.yen*rate;else if(p.krw!=null)v=p.krw;else{let pc=p.pct||0;if(p.pct_tiers)for(const [t,x] of p.pct_tiers)if(yen>=t)pc=x;v=pc*y;if(p.max_yen!=null)v=Math.min(v,p.max_yen*rate);if(p.max_krw!=null)v=Math.min(v,p.max_krw)}return{krw:v,txt:`${p.name} ${won(v)}`}}
- const s=(p.base_krw||0)+progRecs(p,step.who,place).reduce((a,e)=>a+(+e.yen||0)*rate,0);const B0=progB(p,s,rate);const J=progJumps(p,rate).filter(t=>t>s).sort((a,b)=>a-b)[0];
+ if(p.kind==='coupon'){const used=allRecs().filter(e=>e.who===step.who&&p.methods.includes(e.method)&&p.places.includes(e.place)&&(+e.yen||0)>=(p.min_yen||0)&&e.date>=pFrm(p)&&e.date<=pUntil(p)).length;if(used>=(p.count||1))return{krw:0,txt:`${p.name}: 이미 사용`};if(yen<(p.min_yen||0))return{krw:0,txt:`${p.name}: ¥${(p.min_yen).toLocaleString()} 이상부터`};let v=0;if(p.yen!=null)v=p.yen*rate;else if(p.krw!=null)v=p.krw;else{let pc=p.pct||0;if(p.pct_tiers)for(const [t,x] of p.pct_tiers)if(yen>=t)pc=x;v=pc*y;if(p.max_yen!=null)v=Math.min(v,p.max_yen*rate);if(p.max_krw!=null)v=Math.min(v,p.max_krw)}return{krw:v,txt:`${p.name} ${won(v)}`}}
+ const s=(p.base_krw||0)+progRecs(p,step.who,place).reduce((a,e)=>a+krwOf(e,rate),0);const B0=progB(p,s,rate);const J=progJumps(p,rate).filter(t=>t>s).sort((a,b)=>a-b)[0];
  if(J==null||s+y>=J){const g=progB(p,s+y,rate)-B0;return{krw:g,txt:`${p.name} ${won(g)}${J!=null?' · 구간 달성':''}`}}
  if(J-s<=budget){const g=(progB(p,J,rate)-B0)*y/(J-s);return{krw:g,txt:`${p.name} ${won(g)} (${won(J)} 구간까지 ${won(J-s)} 남음 · 달성 전제 ${((progB(p,J,rate)-B0)/(J-s)*100).toFixed(1)}%)`}}
  const g=progB(p,s+y,rate)-B0;return{krw:g,txt:`${p.name} ${won(g)} (다음 구간까지 ${won(J-s)} · 예상 결제액 초과라 제외)`}}
@@ -627,13 +643,13 @@ function renderShop(){const S=D.shopping||{};const L=Array.isArray(S.items)?S.it
     $('s-memo').value=(it.name.replace(/\s*\(.*\)$/,'').slice(0,20)+' @'+w.place.slice(0,14)+' '+tag(it.id)).slice(0,60);
     location.hash='#spend';setTimeout(()=>{const m=$('s-msg');if(m)m.textContent='쇼핑 목록에서 채웠습니다. 실제 날짜·결제수단을 확인하고 기록을 누르세요. 메모의 '+tag(it.id)+'는 지우지 마세요(구매 표시에 씀).'},50)});
   setTimeout(linkAll,0)}
-function trackers(){
+function trackers(){const RECS=allRecs();
   const DU=D.during||{};const rate=+((D.payments||{}).rate_jpy_krw)||0;const people=DU.people||['본인'];
   return (DU.trackers||[]).map(t=>{
-    const lim=t.until==='12/31'?CFGV('dec_end','2026-12-31'):'2099-12-31';
+    const lim=t.until==='12/31'?CFGV('dec_end','2026-12-31'):untilYmd(t.until,'1');
     const who=t.per_person?people:[t.person||people[0]];
-    const yu=t.unit==='yen';const fmt=v=>yu?yen(v):won(v);const frm=t.frm||'0000-00-00';
-    return who.map(p=>{const s=(t.base||0)+SP.list.filter(e=>e.who===p&&t.methods.includes(e.method)&&e.date>=frm&&e.date<=lim).reduce((a,e)=>a+(+e.yen||0)*(yu?1:rate),0);
+    const yu=t.unit==='yen',ct=t.unit==='count';const fmt=v=>ct?v+'회':yu?yen(v):won(v);const frm=t.frm||'0000-00-00';
+    return who.map(p=>{const s=(t.base||0)+RECS.filter(e=>e.who===p&&t.methods.includes(e.method)&&e.date>=frm&&e.date<=lim&&(+e.yen||0)>=(t.min_yen||0)).reduce((a,e)=>a+(ct?1:yu?(+e.yen||0):krwOf(e,rate)),0);
       const top=t.tiers[t.tiers.length-1][0];const next=t.tiers.find(x=>s<x[0]);const got=[...t.tiers].reverse().find(x=>s>=x[0]);
       return `<div class="row"><div class="rn">${cimg(cardOf(t.methods[0],p),'blk')}${esc(t.name)}${t.per_person?` · ${esc(p)}`:''}<span class="dt">~${esc(t.until)}</span></div><div class="rp">${fmt(s)}</div><div class="rm"><div class="bar"><i style="width:${Math.min(100,s/top*100)}%"></i></div>${got?'달성: '+esc(got[1])+' · ':''}${next?`다음 ${esc(next[1])}까지 <b class="warn">${fmt(next[0]-s)}</b>`:'<b class="ok">최고 구간 달성</b>'}${t.note?' · '+esc(t.note):''}</div></div>`}).join('')}).join('');
 }
