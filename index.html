@@ -284,7 +284,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       <div class="panel dl"><div class="ph"><h2>마감과 남은 결정</h2><span class="tag" id="nowtag"></span></div><div id="deadlines"></div></div>
       <div class="panel" style="margin-top:20px"><div class="ph"><h2>분야별 현황</h2><span class="tag" id="ratetag"></span></div><div class="scroll"><table id="cats" class="cat stack"></table></div></div>
     </div>
-    <div class="panel"><div class="ph"><h2>출발 전 체크</h2><span class="tag" id="chkcount"></span></div><div class="bar"><i id="chkbar"></i></div><div class="chk" id="preps"></div></div>
+    <div class="panel"><div class="ph"><h2>남은 할 일</h2><span class="tag" id="chkcount"></span></div><div class="bar"><i id="chkbar"></i></div><div class="chk" id="preps"></div></div>
   </div></div>
 </section>
 <section class="view band" id="v-flights" hidden><div class="wrap"><div class="grid2b" id="b-flights"></div></div></section>
@@ -373,7 +373,7 @@ function render(D){
   const tot={pd:0,lc:0,un:0};const sh=sum('shopping');
   $('cats').innerHTML='<thead><tr><th>분야</th><th style="text-align:right">결제완료</th><th style="text-align:right">현지결제</th><th style="text-align:right">미결제(예상)</th></tr></thead><tbody>'+Object.keys(TABS).filter(t=>t!=='overview').map(t=>{const s=sum(t);tot.pd+=s.pd;tot.lc+=s.lc;tot.un+=s.un;return `<tr><td><a href="#${t}">${esc(TABS[t])}</a> <span class="tag">${cnt[t]||0}건</span></td><td class="n">${s.pd?won(s.pd):''}</td><td class="n">${s.lc?'약 '+won(s.lc):''}</td><td class="n ${s.un?'red':''}">${s.un?'약 '+won(s.un):''}</td></tr>`}).join('')+`</tbody><tfoot>`+(()=>{const tr=(l,s)=>`<tr><td>${l}</td><td class="n">${s.pd?won(s.pd):''}</td><td class="n">${s.lc?'약 '+won(s.lc):''}</td><td class="n red">${s.un?'약 '+won(s.un):''}</td></tr>`;if(!sh.n)return tr('합계',tot);const trip={...tot};tot.pd+=sh.pd;tot.lc+=sh.lc;tot.un+=sh.un;return tr('여행 경비 소계',trip)+tr(`<a href="#shop">쇼핑</a> <span class="tag">${sh.n}건</span>`,sh)+tr('합계 (쇼핑 포함)',tot)})()+(()=>{const BF=(D.benefits||[]).filter(b=>b.deduct);const bf=BF.reduce((t,b)=>t+(+b.value_krw||0),0);if(!bf)return'';return `<tr><td>카드·이벤트 혜택 <span class="tag">${BF.length}건 · 받을 예정</span> <a href="#cards" class="tag">카드 탭 →</a></td><td class="n" colspan="3" data-l="" style="color:var(--ok);font-weight:700">− ${won(bf)}</td></tr><tr><td><b>실부담 예상</b></td><td class="n" colspan="3" data-l=""><b>약 ${won(tot.pd+tot.lc+tot.un-bf)}</b></td></tr>`})()+`</tfoot>`;
   // preps
-  const LD=JSON.parse(LS.get('hk-preps')||'{}');const pr0=D.preps||[];
+  const LD=JSON.parse(LS.get('hk-preps')||'{}');const pr0=(D.preps||[]).filter(p=>!p.past);/* past:true = 지난 준비, 화면에서 숨김 */
   const isDone=p=>(p.id in CK)?CK[p.id]:((p.id in LD)?LD[p.id]:!!p.done);
   const GR=D._prep_groups||[...new Set(pr0.map(p=>p.group||'기타'))];
   const pcard=p=>{const m=/^card_[a-z](\d+)$/.exec(p.id||'');return m?cimg(cardNo(+m[1])):''};
