@@ -547,10 +547,18 @@ function paidRecs(){const its=((D.payments||{}).items)||{};const DU=D.during||{}
     if(!method)continue;
     const ym=am.match(/¥\s*([\d,]+)/)||am.match(/([\d,]+)\s*엔/),km=am.match(/([\d,]+)\s*원/);const num=m=>m?+m[1].replace(/,/g,''):0;const yv=p.yen!=null?+p.yen:num(ym);if(!yv)continue;
     const lb=String(it.label||'');const place=p.place!=null?p.place:((DU.places||[]).find(x=>lb.includes(x))||(it.cat==='stays'?'숙소·렌터카 카운터':it.cat==='dining'?(/마트|세븐|로손|편의점/.test(lb)?'편의점':'식당'):''));
-    out.push({id:'pay:'+k,date,who:who||'본인',method,place,yen:yv,krw:p.krw!=null?+p.krw:num(km)})}
+    out.push({id:'pay:'+k,date,who:who||'본인',method,place,yen:yv,krw:p.krw!=null?+p.krw:num(km),online:!!p.online})}
   return out}
 /* 실적 계산용 전체 기록: 직접 적은 지출 + 결제 내역. 날짜·사람·수단·금액이 같으면 한 건으로 센다 */
 function allRecs(){const A=paidRecs(),used=new Set();const S=SP.list.filter(e=>{const i=A.findIndex((a,i)=>!used.has(i)&&a.date===e.date&&a.who===e.who&&a.method===e.method&&a.yen===(+e.yen||0));if(i<0)return true;used.add(i);if(!A[i].place)A[i].place=e.place;return false});return [...S,...A]}
+/* 지출 목록: 결제 내역 중 paid가 있는 것(여행 중 쓴 돈) + 직접 적은 기록. 같은 건은 한 번만 */
+function spendRows(){const P=D.payments||{},its=P.items||{};const keys=[...new Set([...(P.order||[]),...Object.keys(its)])];
+  const A=keys.filter(k=>its[k]&&its[k].status==='결제완료'&&its[k].paid&&its[k].paid.date).map(k=>{const it=its[k],p=it.paid;return{key:k,date:p.date,who:p.who||'본인',method:p.method||'',yen:+p.yen||0,krw:+p.krw||0,name:String(it.label||'').replace(/^\d+\/\d+\s*/,''),shop:it.cat==='shopping'}});
+  const used=new Set();const S=SP.list.filter(e=>{const i=A.findIndex((a,i)=>!used.has(i)&&a.date===e.date&&a.who===e.who&&a.method===e.method&&a.yen===(+e.yen||0));if(i<0)return true;used.add(i);return false})
+    .sort((a,b)=>String(a.ts).localeCompare(String(b.ts))).map(e=>({id:e.id,date:e.date,who:e.who,method:e.method,yen:+e.yen||0,krw:+e.krw||0,name:e.place,memo:e.memo,shop:/\[쇼핑:/.test(e.memo||'')}));
+  return [...A,...S]}
+const sumRows=(L,rate)=>({yen:L.reduce((a,e)=>a+e.yen,0),krw:L.reduce((a,e)=>a+krwOf(e,rate),0),est:L.some(e=>!e.krw&&e.yen)});
+const wonS=s=>(s.est?'약 ':'')+won(s.krw);
 const krwOf=(e,rate)=>+e.krw||(+e.yen||0)*rate;
 function usedOf(step,place,per){const rate=+((D.payments||{}).rate_jpy_krw)||0;const lim=untilYmd(step.until,per);const L=allRecs().filter(e=>e.who===step.who&&e.method===step.method&&(step.scope!=='place'||e.place===place)&&e.date<=lim);return{krw:(step.base||0)+L.reduce((a,e)=>a+krwOf(e,rate),0),n:L.length}}
 function isFull(s,u){return (s.cap_krw!=null&&u.krw>=s.cap_krw)||(s.cap_count!=null&&u.n>=s.cap_count)}
@@ -574,12 +582,12 @@ function renderToday(){
     .sort((a,b)=>a.k-b.k||a.i-b.i).map(x=>x.h).join('');
   const MO=t=>/아침/.test(t||'')?0:/점심/.test(t||'')?1:/저녁/.test(t||'')?2:1;
   const rules=CFGV('today_pay_places',['편의점','식당','카드만 되는 곳','숙소·렌터카 카운터']).map(p=>{const TY=+CFGV('today_pay_yen',10000);const r=pickRule(p,TY,per);if(!r)return'';const L=rankSteps(r,p,per,TY,+(LS.get('hk-budget-'+per)||((D.during||{}).budget_default||{})[per]||500000));const t=L[0]?L[0].s.who+' · '+L[0].s.method:r.best;return `<div class="row"><div class="rn">${esc(p)}</div><div class="rp" style="white-space:normal">${esc(t)}</div></div>`}).join('');
-  const spent=SP.list.filter(e=>e.date===SEL);const sy=spent.reduce((a,e)=>a+(+e.yen||0),0);
+  const spent=spendRows().filter(e=>e.date===SEL);const ss=sumRows(spent,+((D.payments||{}).rate_jpy_krw)||0);
   $('t-body').innerHTML=`<div class="panel wide"><div class="ph"><h2>${md(day)} (${dw}) · ${esc(st?st.city:(fl[0]?fl[0].fromName+' → '+fl[0].toName:''))}</h2><span class="tag">${per==='12'?'12월 결제 규칙':'1월 결제 규칙'}</span></div>${mv?'':'<p class="note">이동 일정 없음</p>'}</div>`+mv+(spotToday?spotToday(SEL.slice(5,7)+SEL.slice(8,10)):'')+
    (st?`<div class="ticket wide"><div class="tt"><div class="ph" style="margin:0"><span class="tag">오늘 밤 숙소 · ${esc(st.name.replace(/\s*\(.*\)$/,''))}</span>${pill(st.status==='예약완료'?'예약완료':'미예약')}</div><p class="ja">${esc(I.ja||st.name)}</p><p class="addr">${esc(I.addr||'')}</p></div><div class="tb">${kv([['전화',I.tel],['체크인',I.in],['체크아웃',I.out],['예약번호',st.booking],['결제',st.pay]])}<div class="acts">${(st.gmap||I.map)?`<a class="btn pri" href="${st.gmap?esc(gUrl(st.gmap)):'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(I.map)}" target="_blank" rel="noopener">지도 열기</a>`:''}<button class="btn" data-copy="${esc((I.ja||'')+' '+(I.addr||''))}">일본어 주소 복사</button></div>${I.note?`<p class="note" style="margin:12px 0 0">${esc(I.note)}</p>`:''}</div></div>`:'<div class="panel wide"><h3>오늘 밤 숙소 없음</h3><p class="note">귀국일</p></div>')+
 `<div class="panel"><div class="ph"><h3>아침·점심</h3><span class="tag">추천</span></div>${dn?((dn.meal_picks||[]).length?(dn.meal_picks||[]).slice(0,3).map((m,i)=>({m,i})).sort((a,b)=>MO(a.m.time)-MO(b.m.time)||a.i-b.i).map(x=>spotOf(x.m)).map((m,i)=>`<div class="row"><div class="rn">${i+1}안 · ${mapName(m)}<span class="dt">${esc(m.time)}</span></div><div class="rp">${esc(distOf(m))}</div><div class="rm">${esc(m.note||'')}${(m.gmap||m.t_rating!=null)?' · '+gInfo(m):''}${gLink(m)}</div></div>`).join(''):(dn.meal_note?`<p class="note">${esc(dn.meal_note)}</p>`:'<p class="note">추천 없음</p>')):'<p class="note">정보 없음</p>'}</div>`+`<div class="panel"><div class="ph"><h3>저녁</h3>${dn?pill(dn.status||''):''}</div>${dn?kv([['계획',dn.hint]])+((dn.alts||[]).length&&!dinDone(dn)?`<p class="note" style="margin-top:8px">후보: ${dn.alts.slice(0,3).map(a=>mapName(a)).join(' / ')}</p>`:''):'<p class="note">정보 없음</p>'}</div>`+
    `<div class="panel"><div class="ph"><h3>오늘 결제 순서</h3><a href="#pay" class="tag">결제 도우미 →</a></div>${rules}</div>`+
-   `<div class="panel"><div class="ph"><h3>오늘 지출</h3><a href="#spend" class="tag">기록하기 →</a></div><p class="fig-n">${yen(sy)}</p><p class="note">${spent.length}건 · 약 ${won(sy*(+((D.payments||{}).rate_jpy_krw)||0))}</p></div>`;
+   `<div class="panel"><div class="ph"><h3>오늘 지출</h3><a href="#spend" class="tag">기록하기 →</a></div><p class="fig-n">${yen(ss.yen)}</p><p class="note">${spent.length}건 · ${wonS(ss)}</p></div>`;
   setTimeout(linkAll,0);
 }
 const PDATE=new Proxy({},{get:(t,k)=>CFGV('pay_default_dates',{'12':'2026-12-30','1':'2027-01-02'})[k]});
@@ -649,17 +657,18 @@ function trackers(){const RECS=allRecs();
     const lim=t.until==='12/31'?CFGV('dec_end','2026-12-31'):untilYmd(t.until,'1');
     const who=t.per_person?people:[t.person||people[0]];
     const yu=t.unit==='yen',ct=t.unit==='count';const fmt=v=>ct?v+'회':yu?yen(v):won(v);const frm=t.frm||'0000-00-00';
-    return who.map(p=>{const s=(t.base||0)+RECS.filter(e=>e.who===p&&t.methods.includes(e.method)&&e.date>=frm&&e.date<=lim&&(+e.yen||0)>=(t.min_yen||0)).reduce((a,e)=>a+(ct?1:yu?(+e.yen||0):krwOf(e,rate)),0);
+    return who.map(p=>{const s=(t.base||0)+RECS.filter(e=>e.who===p&&t.methods.includes(e.method)&&!(t.offline&&e.online)&&e.date>=frm&&e.date<=lim&&(+e.yen||0)>=(t.min_yen||0)).reduce((a,e)=>a+(ct?1:yu?(+e.yen||0):krwOf(e,rate)),0);
       const top=t.tiers[t.tiers.length-1][0];const next=t.tiers.find(x=>s<x[0]);const got=[...t.tiers].reverse().find(x=>s>=x[0]);
       return `<div class="row"><div class="rn">${cimg(cardOf(t.methods[0],p),'blk')}${esc(t.name)}${t.per_person?` · ${esc(p)}`:''}<span class="dt">~${esc(t.until)}</span></div><div class="rp">${fmt(s)}</div><div class="rm"><div class="bar"><i style="width:${Math.min(100,s/top*100)}%"></i></div>${got?'달성: '+esc(got[1])+' · ':''}${next?`다음 ${esc(next[1])}까지 <b class="warn">${fmt(next[0]-s)}</b>`:'<b class="ok">최고 구간 달성</b>'}${t.note?' · '+esc(t.note):''}</div></div>`}).join('')}).join('');
 }
 function renderSpend(){try{renderPay()}catch(e){}
-  const rate=+((D.payments||{}).rate_jpy_krw)||0;const L=[...SP.list].sort((a,b)=>(b.date+b.ts).localeCompare(a.date+a.ts));
+  const rate=+((D.payments||{}).rate_jpy_krw)||0;const L=spendRows();
   $('s-mode').textContent=(SP.mode==='sheet'?'두 사람 공유(구글 시트)':'이 기기 표시 중 · 로그인·동기화하면 공유')+(SHQ.length?' · 보낼 기록 '+SHQ.length+'건':'');
   $('s-track').innerHTML=trackers();
-  const byP={};SP.list.forEach(e=>{byP[e.who]=(byP[e.who]||0)+(+e.yen||0)});const tot=Object.values(byP).reduce((a,b)=>a+b,0);
-  $('s-sum').innerHTML=`<p class="fig-n">${yen(tot)} <span class="note">약 ${won(tot*rate)}</span></p><p class="note">${Object.entries(byP).map(([k,v])=>esc(k)+' '+yen(v)).join(' · ')||'아직 기록 없음'}</p>`;
-  $('s-list').innerHTML=L.length?`<table class="stack"><thead><tr><th>날짜</th><th>누가</th><th>어디</th><th>수단</th><th style="text-align:right">엔</th><th></th></tr></thead><tbody>${L.map(e=>`<tr><td>${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${esc(e.who)}</td><td>${esc(e.place)}${e.memo?'<br><span class="note">'+esc(e.memo)+'</span>':''}</td><td>${esc(e.method)}</td><td class="n">${yen(+e.yen||0)}</td><td><button class="del" data-del="${esc(e.id)}" aria-label="삭제">삭제</button></td></tr>`).join('')}</tbody></table>`:'<p class="note">결제할 때마다 금액·수단·사람을 기록하면 위 진행률이 자동으로 채워집니다.</p>';
+  const T=sumRows(L,rate);const part=(l,f)=>{const x=L.filter(f);return x.length?[l,wonS(sumRows(x,rate))]:null};
+  $('s-sum').innerHTML=L.length?`<p class="fig-n">${yen(T.yen)} <span class="note">${wonS(T)}</span></p>`+kv([...new Set(L.map(e=>e.who))].map(w=>part(w,e=>e.who===w)).concat([part('여행 경비',e=>!e.shop),part('쇼핑',e=>e.shop)]).filter(Boolean)):'<p class="note">아직 기록 없음</p>';
+  const days=[...new Set(L.map(e=>String(e.date)))].sort().reverse();
+  $('s-list').innerHTML=days.map(d=>{const x=L.filter(e=>String(e.date)===d),s=sumRows(x,rate);return `<div class="ph" style="margin-top:18px"><h3>${esc(d.slice(5).replace('-','/'))}</h3><span class="tag">${x.length}건 · ${yen(s.yen)} · ${wonS(s)}</span></div>`+x.map(e=>`<div class="row"><div class="rn">${esc(e.name)}</div><div class="rp">${e.yen?yen(e.yen):won(e.krw)}</div><div class="rm">${esc(e.who)} · ${esc(e.method)}${e.yen?' · '+(e.krw?won(e.krw):'약 '+won(e.yen*rate)):''}${e.memo?' · '+esc(e.memo):''}${e.id?` <button class="del" data-del="${esc(e.id)}" aria-label="삭제">삭제</button>`:''}</div></div>`).join('')}).join('');
   if(!$('v-today').hidden)renderToday();
   setTimeout(linkAll,0);
 }
