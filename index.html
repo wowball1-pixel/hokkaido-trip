@@ -86,7 +86,7 @@ a.tag{color:var(--ok);font-weight:600;text-decoration:none}
 .past{opacity:.5}
 .red{color:var(--red)}
 /* figures */
-.figs{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:4px}
+.figs{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:4px}
 .figs>div{background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
 .fig-n{font-size:clamp(20px,2.6vw,26px);font-weight:800;white-space:nowrap;letter-spacing:-.02em}
 .fig-l{font-size:13px;color:var(--mut);line-height:1.4;margin-top:2px}
@@ -195,7 +195,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .chk-wrap summary,.datab summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .view[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-@media(max-width:960px){.grid2{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.grid2{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.figs>div:last-child:nth-child(odd){grid-column:1/-1}}
 @media(max-width:720px){
  body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
  .grid2b{grid-template-columns:minmax(0,1fr)}
@@ -342,9 +343,9 @@ function render(D){
   $('figs').innerHTML=[
     [won(paid),'결제 완료'+(shopPaid?` · 쇼핑 ${won(shopPaid)} 별도`:'')],
     [yen(local),'현지결제 예정'+(rate?` · 약 ${won(local*rate)}`:'')],
-    [`<span class="red">${open}건</span>`,'미예약 · '+esc(openList.join(', '))],
+    open?[`<span class="red">${open}건</span>`,'미예약 · '+esc(openList.join(', '))]:null,
     [nx?`<span class="red">${left(nx.d,now)}</span>`:'—','다음 무료취소 마감'+(nx?` · ${esc(nx.it.label)} ${esc(nx.it.cancel_until)}`:'')]
-  ].map(f=>`<div><div class="fig-n">${f[0]}</div><div class="fig-l">${f[1]}</div></div>`).join('');
+  ].filter(Boolean).map(f=>`<div><div class="fig-n">${f[0]}</div><div class="fig-l">${f[1]}</div></div>`).join('');
   // line of stops
   const days=[];if(s){for(let i=0;i<(T.days||7);i++){const d=new Date(s);d.setDate(s.getDate()+i);days.push(d)}}
   const key=d=>String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
