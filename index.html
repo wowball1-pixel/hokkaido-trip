@@ -87,6 +87,7 @@ a.tag{color:var(--ok);font-weight:600;text-decoration:none}
 .red{color:var(--red)}
 /* figures */
 .figs{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:4px}
+.figx summary{list-style:none;cursor:pointer;position:relative;padding-right:20px}.figx summary::-webkit-details-marker{display:none}.figx summary::after{content:'▾';position:absolute;right:0;top:0;font-size:20px;line-height:1;color:var(--ok)}.figx details[open] summary::after{content:'▴'}.figx details[open] summary{margin-bottom:8px}.figs>.figx:has(details[open]){grid-column:1/-1}
 .figs>div{background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
 .fig-n{font-size:clamp(20px,2.6vw,26px);font-weight:800;white-space:nowrap;letter-spacing:-.02em}
 .fig-l{font-size:13px;color:var(--mut);line-height:1.4;margin-top:2px}
@@ -336,16 +337,16 @@ function render(D){
   $('sub').textContent=[T.start_date&&T.end_date?`${T.start_date.slice(5).replace('-','/')} – ${T.end_date.slice(5).replace('-','/')}`:'',T.nights?`${T.nights}박 ${T.days}일`:'',T.party].filter(Boolean).join(' · ');
   if(s){const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());const dd=Math.round((s-t0)/864e5);$('dday').innerHTML=(dd>0?'D-'+dd:dd===0?'D-day':'여행 중')+`<small>${esc((D.meta||{}).data_baseline||'')} · ${esc((D.meta||{}).updated_by||'')}</small>`}
   // figures
-  let paid=0,shopPaid=0,local=0,open=0,openList=[];
-  /* order에 빠진 항목도 합계에 넣는다 */Object.keys(P.items||{}).forEach(k=>{const it=(P.items||{})[k];if(!it)return;const a=amt(it.amount);if(it.status==='결제완료'&&a){const v=a.c==='KRW'?a.v:a.v*rate;if(catOf(k,it)==='shopping')shopPaid+=v;else paid+=v}else if(/^현[지장]결제$/.test(it.status||'')&&a)local+=a.c==='JPY'?a.v:a.v/rate;if(it.cancel==='미예약'&&!/^dinner/.test(k)){open++;openList.push(it.label)}});
+  let paid=0,shopPaid=0,local=0,open=0,openList=[],locL=[];
+  /* order에 빠진 항목도 합계에 넣는다 */Object.keys(P.items||{}).forEach(k=>{const it=(P.items||{})[k];if(!it)return;const a=amt(it.amount);if(it.status==='결제완료'&&a){const v=a.c==='KRW'?a.v:a.v*rate;if(catOf(k,it)==='shopping')shopPaid+=v;else paid+=v}else if(/^현[지장]결제$/.test(it.status||'')&&a){const y=a.c==='JPY'?a.v:a.v/rate;local+=y;const m=/^(\d+)\/(\d+)\s*/.exec(it.on||it.label||'');locL.push({y,d:m?m[1]+'/'+m[2]:'',s:m?(+m[1]>=7?0:1e4)+m[1]*100+ +m[2]:1e6,t:String(it.label||'').replace(/^\d+\/\d+\s*/,'').replace(/\s*\([^()]*\)$/,''),e:/예상/.test(it.amount)})}if(it.cancel==='미예약'&&!/^dinner/.test(k)){open++;openList.push(it.label)}});
   const nexts=Object.values(P.items||{}).map(it=>({it,d:dl(it.cancel_until)})).filter(x=>x.d&&x.d>now&&!/수수료/.test(x.it.cancel||'')).sort((a,b)=>a.d-b.d);
   const nx=nexts[0];
   $('figs').innerHTML=[
     [won(paid),'결제 완료'+(shopPaid?` · 쇼핑 ${won(shopPaid)} 별도`:'')],
-    [yen(local),'현지결제 예정'+(rate?` · 약 ${won(local*rate)}`:'')],
+    [yen(local),'현지결제 예정'+(rate?` · 약 ${won(local*rate)}`:''),locL.sort((a,b)=>a.s-b.s).map(x=>`<div class="row"><div class="rn">${esc(x.t)}${x.d?`<span class="dt">${x.d}</span>`:''}</div><div class="rp">${yen(x.y)}${x.e?' <span class="tag">예상</span>':''}</div>${rate?`<div class="rm">약 ${won(x.y*rate)}</div>`:''}</div>`).join('')],
     open?[`<span class="red">${open}건</span>`,'미예약 · '+esc(openList.join(', '))]:null,
     [nx?`<span class="red">${left(nx.d,now)}</span>`:'—','다음 무료취소 마감'+(nx?` · ${esc(nx.it.label)} ${esc(nx.it.cancel_until)}`:'')]
-  ].filter(Boolean).map(f=>`<div><div class="fig-n">${f[0]}</div><div class="fig-l">${f[1]}</div></div>`).join('');
+  ].filter(Boolean).map(f=>f[2]?`<div class="figx"><details><summary><div class="fig-n">${f[0]}</div><div class="fig-l">${f[1]}</div></summary>${f[2]}</details></div>`:`<div><div class="fig-n">${f[0]}</div><div class="fig-l">${f[1]}</div></div>`).join('');
   // line of stops
   const days=[];if(s){for(let i=0;i<(T.days||7);i++){const d=new Date(s);d.setDate(s.getDate()+i);days.push(d)}}
   const key=d=>String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
