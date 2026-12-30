@@ -134,6 +134,7 @@ dialog#evd::backdrop{background:rgba(7,26,34,.45)}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),light-dark(#29a3c2,#8fdcf0));border-radius:4px;transition:width .4s}
 /* alts */
 details.alts{margin-top:10px;border-radius:12px;background:var(--bg);padding:0 12px}
+.trold{display:grid;gap:10px;padding-bottom:12px}
 details.alts>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
 details.alts>summary::-webkit-details-marker{display:none}
 details.alts>summary::after{content:"펼치기";font-size:12px;color:var(--ok);font-weight:600}
@@ -407,7 +408,10 @@ function render(D){
   $('b-stays').innerHTML=stays.map(st=>{const p=payOf('stay_'+st.id)||{};return panel(mapName(st),pill(st.status==='예약완료'?'예약완료':'미예약'),kv([['날짜',`${st.date} (${st.dow})${st.range?' '+st.range:''} · ${st.nights}박 · ${st.city}`],['객실',st.room],['식사',st.meal],['채널',st.channel],['예약번호',st.booking],['금액',p.amount],['결제',st.pay||p.status],['무료취소',dl(p.cancel_until)>now?p.cancel_until+'까지':''],['메모',st.memo]])+pics(st)+alts(st.alts,altOpen(st.status,p.cancel_until)),true)}).join('')+blocks('stays');
   /* 출발 날짜·시각순. 시각 없는 기간 항목(지하철·택시)은 맨 뒤 */
   const trKey=x=>{const m=/(\d+)\/(\d+)/.exec(x.date||''),t=/(\d+):(\d+)/.exec(x.time||'');if(!m||(!t&&/~/.test(x.date)))return 1e9;return((+m[1]>=7?0:12)+ +m[1])*1e6+m[2]*1e4+(t?t[1]*60+ +t[2]:0)};
-  $('b-transport').innerHTML=(D.transport||[]).slice().sort((a,b)=>trKey(a)-trKey(b)).map(x=>trCard(x,{date:true,amt:true,tail:alts(x.alts,altOpen(x.status,x.cancel_until))})).join('')+blocks('transport');
+  /* 끝나는 날짜가 지난 이동은 맨 아래에 접어 둔다 */
+  const trPast=x=>{const m=[...String(x.date||'').matchAll(/(\d+)\/(\d+)/g)].pop();return !!m&&new Date(+m[1]>=7?2026:2027,m[1]-1,+m[2]+1)<=new Date()};
+  const trAll=(D.transport||[]).slice().sort((a,b)=>trKey(a)-trKey(b)),trOld=trAll.filter(trPast),trHtml=l=>l.map(x=>trCard(x,{date:true,amt:true,tail:alts(x.alts,altOpen(x.status,x.cancel_until))})).join('');
+  $('b-transport').innerHTML=trHtml(trAll.filter(x=>!trPast(x)))+blocks('transport')+(trOld.length?`<details class="alts wide"><summary>지난 이동 <span>${trOld.length}건</span></summary><div class="trold">${trHtml(trOld)}</div></details>`:'');
   /* 식당 탭: 지역은 접어 두고, past:true 지역과 hide:true 가게(연말 휴무 등)는 숨긴다 */
   const spots=(D.meal_spots||[]).filter(a=>!a.past).map(a=>({...a,items:(a.items||[]).filter(s=>!s.hide)})).filter(a=>a.items.length).map(a=>`<details class="alts"><summary>${esc(a.area)} <span>${a.items.length}곳</span></summary>`+byNear(a.items).map(s=>`<div class="row"><div class="rn">${fth(s)}${mapName(s)}<span class="dt">${esc(s.kind)}</span></div><div class="rp">${esc(distOf(s)||'')}</div><div class="rm">${s.s_open?rgrid(s,pp1(s.price)):`${esc([pp1(s.price),s.hours,s.yearend?'연말 '+s.yearend:'',s.meta].filter(Boolean).join(' · '))}${s.src?' · '+esc(s.src):''}${(s.gmap||s.t_rating!=null)?'<br>'+gInfo(s):''}${gLink(s)}`}</div>${pics(s)}</div>`).join('')+'</details>').join('');
   const dAll=D.dinners||[],dOld=dAll.filter(dinDone);const oldDin=dOld.length?`<details class="alts wide"><summary>지난 저녁 <span>${dOld.length}건</span></summary>${dOld.map(x=>{const p=payOf('dinner_'+x.id)||{};return `<div class="row"><div class="rn">${esc(x.date.split('.').map(Number).join('/'))} · ${esc(x.book?x.book.shop:String(x.hint||'').split(' · ')[0])}</div><div class="rp">${esc(String(p.amount||'').split(' (')[0])}</div></div>`}).join('')}</details>`:'';
